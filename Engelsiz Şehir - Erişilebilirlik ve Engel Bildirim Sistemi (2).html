@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Engelsiz Şehir | Erişilebilirlik ve Engel Bildirim Sistemi</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet.js (OpenStreetMap) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Chart.js (Admin Grafiği için) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --font-scale: 1;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            font-size: calc(16px * var(--font-scale));
+            transition: background-color 0.2s, color 0.2s;
+        }
+        /* Yüksek Kontrast Modu */
+        body.high-contrast {
+            background-color: #000000 !important;
+            color: #FFFF00 !important;
+        }
+        body.high-contrast .bg-white,
+        body.high-contrast .bg-slate-50,
+        body.high-contrast .bg-slate-100 {
+            background-color: #111111 !important;
+            color: #FFFF00 !important;
+            border: 2px solid #FFFF00 !important;
+        }
+        body.high-contrast header {
+            background-color: #000000 !important;
+            border-bottom: 3px solid #FFFF00 !important;
+        }
+        body.high-contrast .text-slate-600,
+        body.high-contrast .text-slate-500,
+        body.high-contrast .text-slate-700,
+        body.high-contrast .text-slate-800,
+        body.high-contrast .text-slate-900 {
+            color: #FFFFFF !important;
+        }
+        body.high-contrast input,
+        body.high-contrast select,
+        body.high-contrast textarea {
+            background-color: #000000 !important;
+            color: #FFFF00 !important;
+            border: 2px solid #FFFF00 !important;
+        }
+        #map, #reportMap {
+            z-index: 1;
+            border-radius: 0.75rem;
+        }
+        /* Özel Harita İkonu Stili */
+        .custom-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .custom-pin i {
+            transform: rotate(45deg);
+            color: #ffffff;
+            font-size: 14px;
+        }
+        /* Modal / Bildirim Animasyonları */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- Erişilebilirlik Üst Şeridi -->
+    <div class="bg-slate-900 text-slate-200 text-xs py-1.5 px-4">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
+            <span class="flex items-center gap-1.5">
+                <i class="fa-solid fa-universal-access text-teal-400"></i>
+                Erişilebilirlik Seçenekleri
+            </span>
+            <div class="flex items-center gap-2">
+                <button onclick="changeFontSize(-0.1)" class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 font-bold" title="Yazıyı Küçült">A-</button>
+                <button onclick="changeFontSize(0)" class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 font-bold" title="Varsayılan Boyut">A</button>
+                <button onclick="changeFontSize(0.1)" class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 font-bold" title="Yazıyı Büyüt">A+</button>
+                <button onclick="toggleHighContrast()" id="contrastBtn" class="px-2.5 py-0.5 bg-yellow-400 text-slate-900 hover:bg-yellow-300 rounded font-semibold flex items-center gap-1">
+                    <i class="fa-solid fa-circle-half-stroke"></i> Yüksek Kontrast
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ana Üst Menü (Header) -->
+    <header class="bg-[#0F2942] text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Logo ve Başlık -->
+                <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('map')">
+                    <div class="w-10 h-10 bg-teal-500 rounded-xl flex items-center justify-center shadow-md">
+                        <i class="fa-solid fa-wheelchair-move text-xl text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-extrabold text-lg leading-tight tracking-tight">Engelsiz Şehir</h1>
+                        <p class="text-[11px] text-teal-200 hidden sm:block">Akıllı Erişilebilirlik & Bildirim Ağı</p>
+                    </div>
+                </div>
+
+                <!-- Navigasyon Sekmeleri (Desktop) -->
+                <nav class="hidden md:flex items-center gap-1">
+                    <button onclick="switchTab('map')" data-tab="map" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 bg-teal-600 text-white">
+                        <i class="fa-solid fa-map-location-dot"></i> Harita & Rota
+                    </button>
+                    <button onclick="switchTab('report')" data-tab="report" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 hover:bg-white/10 text-slate-200">
+                        <i class="fa-solid fa-circle-plus"></i> Engel Bildir
+                    </button>
+                    <button onclick="switchTab('tracking')" data-tab="tracking" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 hover:bg-white/10 text-slate-200">
+                        <i class="fa-solid fa-list-check"></i> Bildirimlerim
+                    </button>
+                    <button onclick="switchTab('admin')" data-tab="admin" id="adminNavBtn" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 hover:bg-white/10 text-slate-200">
+                        <i class="fa-solid fa-shield-halved"></i> Belediye Paneli
+                    </button>
+                </nav>
+
+                <!-- Rol Değiştirici / Kullanıcı -->
+                <div class="flex items-center gap-2">
+                    <div class="flex items-center bg-white/10 rounded-lg p-1 text-xs">
+                        <button onclick="setRole('vatandas')" id="roleVatandas" class="px-2.5 py-1.5 rounded-md font-semibold bg-teal-500 text-white transition">
+                            Vatandaş
+                        </button>
+                        <button onclick="setRole('admin')" id="roleAdmin" class="px-2.5 py-1.5 rounded-md font-semibold text-slate-200 hover:text-white transition">
+                            Belediye (Admin)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobil Navigasyon -->
+        <div class="md:hidden border-t border-white/10 px-2 py-2 flex justify-around bg-[#0B1E30]">
+            <button onclick="switchTab('map')" data-tab="map" class="nav-btn-mobile flex flex-col items-center text-[11px] font-semibold text-teal-400">
+                <i class="fa-solid fa-map-location-dot text-base mb-0.5"></i> Harita
+            </button>
+            <button onclick="switchTab('report')" data-tab="report" class="nav-btn-mobile flex flex-col items-center text-[11px] font-semibold text-slate-300">
+                <i class="fa-solid fa-circle-plus text-base mb-0.5"></i> Bildir
+            </button>
+            <button onclick="switchTab('tracking')" data-tab="tracking" class="nav-btn-mobile flex flex-col items-center text-[11px] font-semibold text-slate-300">
+                <i class="fa-solid fa-list-check text-base mb-0.5"></i> Takip
+            </button>
+            <button onclick="switchTab('admin')" data-tab="admin" class="nav-btn-mobile flex flex-col items-center text-[11px] font-semibold text-slate-300">
+                <i class="fa-solid fa-shield-halved text-base mb-0.5"></i> Yönetim
+            </button>
+        </div>
+    </header>
+
+    <!-- Bildirim Toast Mesajı -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white px-5 py-3.5 rounded-xl shadow-2xl border-l-4 border-teal-400 flex items-center gap-3 animate-fade-in">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-teal-400 text-xl"></i>
+        <div>
+            <p id="toastTitle" class="font-bold text-sm">Başarılı</p>
+            <p id="toastMsg" class="text-xs text-slate-300">İşlem tamamlandı.</p>
+        </div>
+    </div>
+
+    <!-- ANA İÇERİK ALANI -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ============================================== -->
+        <!-- SEKME 1: HARİTA & ERİŞİLEBİLİR ROTA            -->
+        <!-- ============================================== -->
+        <section id="tab-map" class="tab-section space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Sol Panel: Erişilebilir Rota Oluştur & Filtreler -->
+                <div class="lg:col-span-4 space-y-5">
+                    <!-- Rota Oluşturma Kartı -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h2 class="text-lg font-bold text-[#0F2942] flex items-center gap-2 mb-3">
+                            <i class="fa-solid fa-route text-teal-600"></i> Erişilebilir Rota Oluştur
+                        </h2>
+                        <p class="text-xs text-slate-500 mb-4">Rampa, asansör ve uygun yaya geçitlerini önceliklendirerek engellerden kaçınan rota çizer.</p>
+                        
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Başlangıç Noktası</label>
+                                <select id="routeStart" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                                    <option value="taksim">Taksim Meydanı</option>
+                                    <option value="besiktas">Beşiktaş İskelesi</option>
+                                    <option value="kadikoy">Kadıköy Rıhtım</option>
+                                    <option value="uskudar">Üsküdar Meydanı</option>
+                                    <option value="sisli">Şişli / Mecidiyeköy</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Varış Noktası</label>
+                                <select id="routeEnd" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                                    <option value="besiktas">Beşiktaş İskelesi</option>
+                                    <option value="sisli">Şişli / Mecidiyeköy</option>
+                                    <option value="taksim">Taksim Meydanı</option>
+                                    <option value="kadikoy">Kadıköy Rıhtım</option>
+                                    <option value="uskudar">Üsküdar Meydanı</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center gap-2 pt-1">
+                                <input type="checkbox" id="avoidObstacles" checked class="w-4 h-4 text-teal-600 rounded">
+                                <label for="avoidObstacles" class="text-xs font-medium text-slate-700">Aktif engelleri ve arızalı asansörleri atla</label>
+                            </div>
+                            <button onclick="calculateAccessibleRoute()" class="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-diamond-turn-right"></i> Rota Hesapla
+                            </button>
+                            <button onclick="clearRoute()" id="clearRouteBtn" class="hidden w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition">
+                                Rotayı Temizle
+                            </button>
+                        </div>
+
+                        <!-- Rota Sonuç Kutusu -->
+                        <div id="routeInfo" class="hidden mt-4 p-3.5 bg-teal-50 border border-teal-200 rounded-xl text-xs space-y-1.5 animate-fade-in">
+                            <p class="font-bold text-teal-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-check text-teal-600"></i> Erişilebilir Rota Hazır
+                            </p>
+                            <p class="text-teal-800" id="routeSummary"></p>
+                            <p class="text-[11px] text-teal-700 font-medium"><i class="fa-solid fa-wheelchair mr-1"></i> Tüm yaya geçitleri rampalıdır.</p>
+                        </div>
+                    </div>
+
+                    <!-- Kategori Filtre & Lejant Kartı -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h3 class="text-sm font-bold text-[#0F2942] mb-3 flex items-center justify-between">
+                            <span><i class="fa-solid fa-filter text-teal-600 mr-1.5"></i> Engel Kategorileri</span>
+                            <button onclick="filterMapCategory('all')" class="text-xs text-teal-600 hover:underline font-semibold">Tümü</button>
+                        </h3>
+                        <div class="space-y-2 text-xs">
+                            <button onclick="filterMapCategory('Rampa Eksikliği')" class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+                                <span class="flex items-center gap-2 font-medium">
+                                    <span class="w-3.5 h-3.5 rounded-full bg-red-500"></span> Rampa Eksikliği
+                                </span>
+                                <span id="count-rampa" class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">0</span>
+                            </button>
+                            <button onclick="filterMapCategory('Bozuk Kaldırım')" class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+                                <span class="flex items-center gap-2 font-medium">
+                                    <span class="w-3.5 h-3.5 rounded-full bg-amber-500"></span> Bozuk Kaldırım
+                                </span>
+                                <span id="count-kaldirim" class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">0</span>
+                            </button>
+                            <button onclick="filterMapCategory('Çalışmayan Asansör')" class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+                                <span class="flex items-center gap-2 font-medium">
+                                    <span class="w-3.5 h-3.5 rounded-full bg-purple-600"></span> Çalışmayan Asansör
+                                </span>
+                                <span id="count-asansor" class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">0</span>
+                            </button>
+                            <button onclick="filterMapCategory('Hatalı Park')" class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+                                <span class="flex items-center gap-2 font-medium">
+                                    <span class="w-3.5 h-3.5 rounded-full bg-blue-600"></span> Hatalı Park
+                                </span>
+                                <span id="count-park" class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-bold">0</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sağ Panel: Etkileşimli Harita -->
+                <div class="lg:col-span-8">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 px-2 pb-2.5">
+                            <div>
+                                <h2 class="text-sm font-bold text-[#0F2942]">İstanbul Canlı Erişilebilirlik Haritası (OpenStreetMap)</h2>
+                                <p class="text-[11px] text-slate-500">Detayları görmek için renkli işaretçilere tıklayabilirsiniz.</p>
+                            </div>
+                            <button onclick="switchTab('report')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-plus"></i> Yeni Engel Bildir
+                            </button>
+                        </div>
+                        <div id="map" class="w-full h-[520px] border border-slate-200"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================== -->
+        <!-- SEKME 2: ENGEL BİLDİR FORMU                    -->
+        <!-- ============================================== -->
+        <section id="tab-report" class="tab-section hidden">
+            <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-[#0F2942] text-white px-6 py-5">
+                    <h2 class="text-xl font-bold flex items-center gap-2.5">
+                        <i class="fa-solid fa-triangle-exclamation text-teal-400"></i> Yeni Engel Bildirimi Oluştur
+                    </h2>
+                    <p class="text-xs text-teal-100 mt-1">Karşılaştığınız erişilebilirlik sorununu konum ve fotoğraf ile bildirerek çözüm sürecini başlatın.</p>
+                </div>
+
+                <form id="reportForm" onsubmit="submitReport(event)" class="p-6 space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <!-- Kategori -->
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1.5">Engel Kategorisi *</label>
+                            <select id="repCategory" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                                <option value="">Seçiniz...</option>
+                                <option value="Rampa Eksikliği">Rampa Eksikliği</option>
+                                <option value="Bozuk Kaldırım">Bozuk Kaldırım</option>
+                                <option value="Çalışmayan Asansör">Çalışmayan Asansör</option>
+                                <option value="Hatalı Park">Hatalı Park</option>
+                            </select>
+                        </div>
+
+                        <!-- İlçe / Konum Adı -->
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1.5">İlçe / Semt / Adres Tarifi *</label>
+                            <input type="text" id="repAddress" required placeholder="Örn: Beşiktaş Meydanı, Otobüs Durağı Yanı" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Açıklama -->
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1.5">Sorun Açıklaması *</label>
+                        <textarea id="repDesc" required rows="3" placeholder="Engelin detayını, geçişi ne kadar zorlaştırdığını kısaca yazınız..." class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                    </div>
+
+                    <!-- Haritadan Konum Seçme -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-sm font-bold text-slate-700">Haritadan Konum İşaretleyin *</label>
+                            <span id="selectedCoordsLabel" class="text-xs font-mono bg-teal-50 text-teal-700 px-2.5 py-1 rounded-lg border border-teal-200">
+                                41.0369, 28.9850 (Taksim)
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-2">Harita üzerine tıklayarak engelin tam konumunu belirleyebilirsiniz.</p>
+                        <div id="reportMap" class="w-full h-64 border border-slate-300 rounded-xl"></div>
+                        <input type="hidden" id="repLat" value="41.0369">
+                        <input type="hidden" id="repLng" value="28.9850">
+                    </div>
+
+                    <!-- Fotoğraf Yükleme -->
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1.5">Fotoğraf Yükle (İsteğe Bağlı)</label>
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                            <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-dashed border-slate-300 rounded-xl px-5 py-4 flex items-center gap-3 transition w-full sm:w-auto">
+                                <i class="fa-solid fa-camera text-teal-600 text-xl"></i>
+                                <div class="text-xs">
+                                    <p class="font-bold">Fotoğraf Seç</p>
+                                    <p class="text-slate-500">PNG, JPG (Maks. 5MB)</p>
+                                </div>
+                                <input type="file" id="repPhoto" accept="image/*" onchange="previewPhoto(event)" class="hidden">
+                            </label>
+                            <div id="photoPreviewWrap" class="hidden relative">
+                                <img id="photoPreview" src="" alt="Önizleme" class="w-24 h-24 object-cover rounded-xl border border-slate-300 shadow-sm">
+                                <button type="button" onclick="removePhoto()" class="absolute -top-2 -right-2 bg-red-600 text-white rounded-full w-6 h-6 text-xs flex items-center justify-center shadow">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Gönder Butonu -->
+                    <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+                        <button type="button" onclick="switchTab('map')" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">
+                            İptal
+                        </button>
+                        <button type="submit" class="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-md transition flex items-center gap-2">
+                            <i class="fa-solid fa-paper-plane"></i> Bildirimi Gönder
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ============================================== -->
+        <!-- SEKME 3: BİLDİRİMLERİM / DURUM TAKİBİ          -->
+        <!-- ============================================== -->
+        <section id="tab-tracking" class="tab-section hidden space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h2 class="text-xl font-bold text-[#0F2942] flex items-center gap-2">
+                            <i class="fa-solid fa-list-check text-teal-600"></i> Bildirimlerim & Durum Takibi
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-1">Gönderdiğiniz tüm engellerin belediye çözüm süreçlerini takip numarası ile sorgulayabilirsiniz.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs"></i>
+                            <input type="text" id="trackSearch" oninput="renderTrackingList()" placeholder="Takip No veya adres ara..." class="pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-teal-500 outline-none w-56">
+                        </div>
+                        <select id="trackStatusFilter" onchange="renderTrackingList()" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-teal-500 outline-none">
+                            <option value="all">Tüm Durumlar</option>
+                            <option value="Alındı">Alındı</option>
+                            <option value="İnceleniyor">İnceleniyor</option>
+                            <option value="İlgili Birime İletildi">İlgili Birime İletildi</option>
+                            <option value="Çözüldü">Çözüldü</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Bildirim Kartları Listesi -->
+                <div id="trackingList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- JS ile doldurulacak -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================== -->
+        <!-- SEKME 4: BELEDİYE YÖNETİM PANELİ (ADMIN)       -->
+        <!-- ============================================== -->
+        <section id="tab-admin" class="tab-section hidden space-y-6">
+            <!-- Admin Uyarı Şeridi (Eğer Vatandaş modundaysa) -->
+            <div id="adminRoleNotice" class="hidden bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-4 flex items-center justify-between text-sm">
+                <span class="flex items-center gap-2 font-medium">
+                    <i class="fa-solid fa-lock text-amber-600"></i> Şu anda <b>Vatandaş</b> görünümündesiniz. Düzenleme yapmak için üst menüden <b>Belediye (Admin)</b> rolüne geçebilirsiniz.
+                </span>
+                <button onclick="setRole('admin')" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold">
+                    Admin Moduna Geç
+                </button>
+            </div>
+
+            <!-- İstatistik Kartları -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-slate-100 text-[#0F2942] flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-folder-open"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Toplam Bildirim</p>
+                        <p id="statTotal" class="text-2xl font-extrabold text-[#0F2942]">0</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-clock"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Bekleyen (Alındı)</p>
+                        <p id="statPending" class="text-2xl font-extrabold text-blue-600">0</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-magnifying-glass-chart"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">İncelenen / Birimde</p>
+                        <p id="statInProgress" class="text-2xl font-extrabold text-amber-600">0</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Çözülen</p>
+                        <p id="statResolved" class="text-2xl font-extrabold text-teal-600">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik ve Özet Bölümü -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <h3 class="text-sm font-bold text-[#0F2942] mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-column text-teal-600"></i> Kategori Bazlı Engel Dağılımı
+                    </h3>
+                    <div class="h-56">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <h3 class="text-sm font-bold text-[#0F2942] mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-pie text-teal-600"></i> Çözüm Durumu Oranı
+                    </h3>
+                    <div class="h-56 flex items-center justify-center">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Yönetim Tablosu -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-base font-bold text-[#0F2942]">Gelen Engel Bildirimleri ve Birim Yönlendirme</h3>
+                    <button onclick="resetDemoData()" class="text-xs text-slate-500 hover:text-red-600 font-semibold flex items-center gap-1">
+                        <i class="fa-solid fa-rotate-left"></i> Örnek Verileri Sıfırla
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                                <th class="py-3 px-4 font-bold">Takip No</th>
+                                <th class="py-3 px-4 font-bold">Kategori & Konum</th>
+                                <th class="py-3 px-4 font-bold">Tarih</th>
+                                <th class="py-3 px-4 font-bold">Atanan Birim</th>
+                                <th class="py-3 px-4 font-bold">Durum</th>
+                                <th class="py-3 px-4 font-bold text-right">Hızlı İşlem</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminTableBody" class="divide-y divide-slate-100">
+                            <!-- JS ile doldurulacak -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Alt Bilgi (Footer) -->
+    <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500 mt-auto">
+        <p><strong class="text-[#0F2942]">Engelsiz Şehir</strong> — Sistem Analizi ve Tasarımı Projesi Prototipi © 2026 | Açık Kaynak Harita: OpenStreetMap</p>
+    </footer>
+
+    <!-- JAVASCRIPT UYGULAMA MANTIĞI -->
+    <script>
+        // Varsayılan Örnek Veriler (İstanbul Koordinatları)
+        const DEFAULT_REPORTS = [
+            {
+                id: 'ES-2026-1001',
+                category: 'Rampa Eksikliği',
+                address: 'Taksim Meydanı, Gezi Parkı Girişi',
+                desc: 'Yaya geçidinde tekerlekli sandalye rampası bulunmuyor, kaldırım yüksekliği yaklaşık 15 cm.',
+                lat: 41.0370,
+                lng: 28.9855,
+                status: 'İnceleniyor',
+                unit: 'Fen İşleri Müdürlüğü',
+                date: '15.12.2026',
+                photo: ''
+            },
+            {
+                id: 'ES-2026-1002',
+                category: 'Çalışmayan Asansör',
+                address: 'Kadıköy Metro İstasyonu, Rıhtım Çıkışı',
+                desc: 'Engelli asansörü 3 gündür arızalı olduğu için yer üstüne çıkış yapılamıyor.',
+                lat: 40.9906,
+                lng: 29.0238,
+                status: 'İlgili Birime İletildi',
+                unit: 'Metro İstanbul / Teknik Ekip',
+                date: '16.12.2026',
+                photo: ''
+            },
+            {
+                id: 'ES-2026-1003',
+                category: 'Bozuk Kaldırım',
+                address: 'Beşiktaş Çarşı Caddesi, No: 24',
+                desc: 'Kaldırım taşları yerinden çıkmış ve hissedilebilir yüzey (sarı şerit) kopmuş durumda.',
+                lat: 41.0428,
+                lng: 29.0075,
+                status: 'Alındı',
+                unit: 'Atanmadı',
+                date: '17.12.2026',
+                photo: ''
+            },
+            {
+                id: 'ES-2026-1004',
+                category: 'Hatalı Park',
+                address: 'Şişli Halaskargazi Caddesi, Otobüs Durağı',
+                desc: 'Araçlar sürekli engelli rampasının önüne park ederek geçişi tamamen kapatıyor.',
+                lat: 41.0522,
+                lng: 28.9879,
+                status: 'Çözüldü',
+                unit: 'Zabıta Müdürlüğü',
+                date: '12.12.2026',
+                photo: ''
+            },
+            {
+                id: 'ES-2026-1005',
+                category: 'Rampa Eksikliği',
+                address: 'Üsküdar Sahil Yolu, Marmaray Önü',
+                desc: 'Yeni yapılan yaya düzenlemesinde sahile inen rampanın eğimi çok dik.',
+                lat: 41.0265,
+                lng: 29.0153,
+                status: 'Alındı',
+                unit: 'Atanmadı',
+                date: '17.12.2026',
+                photo: ''
+            }
+        ];
+
+        // Rota için bilinen İstanbul noktaları
+        const ROUTE_POINTS = {
+            taksim: { name: 'Taksim Meydanı', lat: 41.0369, lng: 28.9850 },
+            besiktas: { name: 'Beşiktaş İskelesi', lat: 41.0422, lng: 29.0067 },
+            kadikoy: { name: 'Kadıköy Rıhtım', lat: 40.9906, lng: 29.0238 },
+            uskudar: { name: 'Üsküdar Meydanı', lat: 41.0262, lng: 29.0150 },
+            sisli: { name: 'Şişli / Mecidiyeköy', lat: 41.0630, lng: 28.9942 }
+        };
+
+        // Kategori renk ve ikon ayarları
+        const CATEGORY_STYLE = {
+            'Rampa Eksikliği': { color: '#EF4444', icon: 'fa-wheelchair' },
+            'Bozuk Kaldırım': { color: '#F59E0B', icon: 'fa-road' },
+            'Çalışmayan Asansör': { color: '#9333EA', icon: 'fa-elevator' },
+            'Hatalı Park': { color: '#2563EB', icon: 'fa-car' }
+        };
+
+        // Durum rozeti renkleri
+        const STATUS_BADGE = {
+            'Alındı': 'bg-blue-100 text-blue-800 border-blue-200',
+            'İnceleniyor': 'bg-amber-100 text-amber-800 border-amber-200',
+            'İlgili Birime İletildi': 'bg-purple-100 text-purple-800 border-purple-200',
+            'Çözüldü': 'bg-teal-100 text-teal-800 border-teal-200'
+        };
+
+        let reports = [];
+        let currentRole = 'vatandas';
+        let activeCategoryFilter = 'all';
+        let mainMap, reportMap, reportMarker, markersLayer, routeLayer;
+        let categoryChart, statusChart;
+        let currentPhotoBase64 = '';
+        let fontScale = 1;
+
+        // Uygulama Başlatma
+        window.onload = function () {
+            loadReports();
+            initMainMap();
+            initReportMap();
+            refreshAllViews();
+        };
+
+        // Verileri localStorage'dan yükle
+        function loadReports() {
+            const saved = localStorage.getItem('engelsiz_sehir_reports');
+            if (saved) {
+                try {
+                    reports = JSON.parse(saved);
+                } catch (e) {
+                    reports = [...DEFAULT_REPORTS];
+                }
+            } else {
+                reports = [...DEFAULT_REPORTS];
+                saveReports();
+            }
+        }
+
+        function saveReports() {
+            localStorage.setItem('engelsiz_sehir_reports', JSON.stringify(reports));
+        }
+
+        function resetDemoData() {
+            reports = [...DEFAULT_REPORTS];
+            saveReports();
+            refreshAllViews();
+            showToast('Sıfırlandı', 'Örnek veriler başlangıç haline döndürüldü.');
+        }
+
+        // Tüm ekranları güncelle
+        function refreshAllViews() {
+            updateCategoryCounts();
+            renderMapMarkers();
+            renderTrackingList();
+            renderAdminPanel();
+        }
+
+        // Sekme Geçişi
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+
+            // Desktop aktif buton
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabId) {
+                    btn.className = 'nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 bg-teal-600 text-white';
+                } else {
+                    btn.className = 'nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 hover:bg-white/10 text-slate-200';
+                }
+            });
+
+            // Mobil aktif buton
+            document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+                if (btn.dataset.tab === tabId) {
+                    btn.classList.add('text-teal-400');
+                    btn.classList.remove('text-slate-300');
+                } else {
+                    btn.classList.remove('text-teal-400');
+                    btn.classList.add('text-slate-300');
+                }
+            });
+
+            // Haritaların boyutunu yenile
+            if (tabId === 'map' && mainMap) {
+                setTimeout(() => mainMap.invalidateSize(), 150);
+            }
+            if (tabId === 'report' && reportMap) {
+                setTimeout(() => reportMap.invalidateSize(), 150);
+            }
+            if (tabId === 'admin') {
+                updateCharts();
+            }
+        }
+
+        // Rol Değiştirici
+        function setRole(role) {
+            currentRole = role;
+            const btnV = document.getElementById('roleVatandas');
+            const btnA = document.getElementById('roleAdmin');
+            const notice = document.getElementById('adminRoleNotice');
+
+            if (role === 'admin') {
+                btnA.className = 'px-2.5 py-1.5 rounded-md font-semibold bg-amber-500 text-white transition';
+                btnV.className = 'px-2.5 py-1.5 rounded-md font-semibold text-slate-200 hover:text-white transition';
+                notice.classList.add('hidden');
+                showToast('Rol Değiştirildi', 'Belediye Personeli (Admin) moduna geçildi.');
+            } else {
+                btnV.className = 'px-2.5 py-1.5 rounded-md font-semibold bg-teal-500 text-white transition';
+                btnA.className = 'px-2.5 py-1.5 rounded-md font-semibold text-slate-200 hover:text-white transition';
+                notice.classList.remove('hidden');
+                showToast('Rol Değiştirildi', 'Vatandaş moduna geçildi.');
+            }
+            renderAdminPanel();
+        }
+
+        // Erişilebilirlik Fonksiyonları
+        function changeFontSize(delta) {
+            if (delta === 0) fontScale = 1;
+            else fontScale = Math.min(1.3, Math.max(0.85, fontScale + delta));
+            document.documentElement.style.setProperty('--font-scale', fontScale);
+        }
+
+        function toggleHighContrast() {
+            document.body.classList.toggle('high-contrast');
+        }
+
+        // Toast Bildirim Gösterici
+        function showToast(title, msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastTitle').innerText = title;
+            document.getElementById('toastMsg').innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3500);
+        }
+
+        // ===========================
+        // ANA HARİTA (LEAFLET - ESRI WORLD STREET MAP)
+        // ===========================
+        function initMainMap() {
+            mainMap = L.map('map').setView([41.0369, 28.9850], 12);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(mainMap);
+            markersLayer = L.layerGroup().addTo(mainMap);
+            routeLayer = L.layerGroup().addTo(mainMap);
+        }
+
+        function renderMapMarkers() {
+            if (!markersLayer) return;
+            markersLayer.clearLayers();
+
+            const filtered = activeCategoryFilter === 'all'
+                ? reports
+                : reports.filter(r => r.category === activeCategoryFilter);
+
+            filtered.forEach(r => {
+                const style = CATEGORY_STYLE[r.category] || { color: '#64748B', icon: 'fa-exclamation' };
+                const customIcon = L.divIcon({
+                    className: '',
+                    html: `<div class="custom-pin" style="background-color:${style.color};"><i class="fa-solid ${style.icon}"></i></div>`,
+                    iconSize: [34, 34],
+                    iconAnchor: [17, 34],
+                    popupAnchor: [0, -32]
+                });
+
+                const badgeCls = STATUS_BADGE[r.status] || 'bg-slate-100 text-slate-800';
+                const popupHtml = `
+                    <div class="p-1 min-w-[200px] font-sans">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="text-[10px] font-bold text-slate-500">${r.id}</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold border ${badgeCls}">${r.status}</span>
+                        </div>
+                        <h4 class="font-bold text-sm text-[#0F2942] mb-1">${r.category}</h4>
+                        <p class="text-xs text-slate-600 mb-1"><i class="fa-solid fa-location-dot text-teal-600 mr-1"></i>${r.address}</p>
+                        <p class="text-xs text-slate-700 mb-2">${r.desc}</p>
+                        ${r.photo ? `<img src="${r.photo}" class="w-full h-24 object-cover rounded-lg mb-2 border">` : ''}
+                        <div class="text-[10px] text-slate-500 border-t pt-1 flex justify-between">
+                            <span>Birim: <b>${r.unit}</b></span>
+                            <span>${r.date}</span>
+                        </div>
+                    </div>
+                `;
+                L.marker([r.lat, r.lng], { icon: customIcon }).bindPopup(popupHtml).addTo(markersLayer);
+            });
+        }
+
+        function filterMapCategory(cat) {
+            activeCategoryFilter = cat;
+            renderMapMarkers();
+            showToast('Filtre Uygulandı', cat === 'all' ? 'Tüm engeller gösteriliyor.' : `${cat} kategorisi filtrelendi.`);
+        }
+
+        function updateCategoryCounts() {
+            document.getElementById('count-rampa').innerText = reports.filter(r => r.category === 'Rampa Eksikliği').length;
+            document.getElementById('count-kaldirim').innerText = reports.filter(r => r.category === 'Bozuk Kaldırım').length;
+            document.getElementById('count-asansor').innerText = reports.filter(r => r.category === 'Çalışmayan Asansör').length;
+            document.getElementById('count-park').innerText = reports.filter(r => r.category === 'Hatalı Park').length;
+        }
+
+        // Erişilebilir Rota Hesaplama Simülasyonu
+        function calculateAccessibleRoute() {
+            const startKey = document.getElementById('routeStart').value;
+            const endKey = document.getElementById('routeEnd').value;
+            if (startKey === endKey) {
+                showToast('Uyarı', 'Başlangıç ve varış noktaları farklı olmalıdır.');
+                return;
+            }
+
+            const s = ROUTE_POINTS[startKey];
+            const e = ROUTE_POINTS[endKey];
+            routeLayer.clearLayers();
+
+            // Engelsiz ara nokta hesapla (hafif kavisli güvenli yol simülasyonu)
+            const midLat = (s.lat + e.lat) / 2 + 0.008;
+            const midLng = (s.lng + e.lng) / 2 - 0.005;
+
+            const path = L.polyline([[s.lat, s.lng], [midLat, midLng], [e.lat, e.lng]], {
+                color: '#0D9488',
+                weight: 6,
+                opacity: 0.9,
+                dashArray: '10, 8'
+            }).addTo(routeLayer);
+
+            L.circleMarker([s.lat, s.lng], { radius: 8, color: '#0F2942', fillColor: '#14B8A6', fillOpacity: 1 })
+                .bindPopup(`<b>Başlangıç:</b> ${s.name}`).addTo(routeLayer);
+            L.circleMarker([e.lat, e.lng], { radius: 8, color: '#0F2942', fillColor: '#F59E0B', fillOpacity: 1 })
+                .bindPopup(`<b>Varış:</b> ${e.name}`).addTo(routeLayer);
+
+            mainMap.fitBounds(path.getBounds(), { padding: [50, 50] });
+
+            const distKm = (mainMap.distance([s.lat, s.lng], [e.lat, e.lng]) / 1000 * 1.15).toFixed(1);
+            const mins = Math.round(distKm * 14);
+
+            document.getElementById('routeSummary').innerText = `${s.name} → ${e.name} | Tahmini Mesafe: ${distKm} km (~${mins} dk)`;
+            document.getElementById('routeInfo').classList.remove('hidden');
+            document.getElementById('clearRouteBtn').classList.remove('hidden');
+            showToast('Rota Oluşturuldu', 'Engelsiz güzergâh harita üzerinde çizildi.');
+        }
+
+        function clearRoute() {
+            routeLayer.clearLayers();
+            document.getElementById('routeInfo').classList.add('hidden');
+            document.getElementById('clearRouteBtn').classList.add('hidden');
+        }
+
+        // ===========================
+        // ENGEL BİLDİR HARİTASI & FORM
+        // ===========================
+        function initReportMap() {
+            reportMap = L.map('reportMap').setView([41.0369, 28.9850], 13);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(reportMap);
+
+            reportMarker = L.marker([41.0369, 28.9850], { draggable: true }).addTo(reportMap);
+
+            reportMap.on('click', function (e) {
+                const { lat, lng } = e.latlng;
+                reportMarker.setLatLng([lat, lng]);
+                updateReportCoords(lat, lng);
+            });
+
+            reportMarker.on('dragend', function (e) {
+                const { lat, lng } = e.target.getLatLng();
+                updateReportCoords(lat, lng);
+            });
+        }
+
+        function updateReportCoords(lat, lng) {
+            document.getElementById('repLat').value = lat.toFixed(4);
+            document.getElementById('repLng').value = lng.toFixed(4);
+            document.getElementById('selectedCoordsLabel').innerText = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        }
+
+        function previewPhoto(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                currentPhotoBase64 = e.target.result;
+                document.getElementById('photoPreview').src = currentPhotoBase64;
+                document.getElementById('photoPreviewWrap').classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removePhoto() {
+            currentPhotoBase64 = '';
+            document.getElementById('repPhoto').value = '';
+            document.getElementById('photoPreviewWrap').classList.add('hidden');
+        }
+
+        function submitReport(e) {
+            e.preventDefault();
+            const category = document.getElementById('repCategory').value;
+            const address = document.getElementById('repAddress').value.trim();
+            const desc = document.getElementById('repDesc').value.trim();
+            const lat = parseFloat(document.getElementById('repLat').value);
+            const lng = parseFloat(document.getElementById('repLng').value);
+
+            const randomNum = Math.floor(1000 + Math.random() * 9000);
+            const newId = `ES-2026-${randomNum}`;
+            const today = new Date().toLocaleDateString('tr-TR');
+
+            const newReport = {
+                id: newId,
+                category,
+                address,
+                desc,
+                lat,
+                lng,
+                status: 'Alındı',
+                unit: 'Atanmadı',
+                date: today,
+                photo: currentPhotoBase64
+            };
+
+            reports.unshift(newReport);
+            saveReports();
+            refreshAllViews();
+
+            // Formu temizle
+            document.getElementById('reportForm').reset();
+            removePhoto();
+
+            showToast('Bildirim Alındı!', `Takip Numaranız: ${newId}`);
+            switchTab('tracking');
+        }
+
+        // ===========================
+        // BİLDİRİM TAKİP LİSTESİ
+        // ===========================
+        function renderTrackingList() {
+            const container = document.getElementById('trackingList');
+            const q = (document.getElementById('trackSearch').value || '').toLowerCase();
+            const st = document.getElementById('trackStatusFilter').value;
+
+            const filtered = reports.filter(r => {
+                const matchText = r.id.toLowerCase().includes(q) || r.address.toLowerCase().includes(q) || r.category.toLowerCase().includes(q);
+                const matchStatus = st === 'all' || r.status === st;
+                return matchText && matchStatus;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="col-span-2 text-center py-10 text-slate-400 text-sm">Aramanıza uygun bildirim bulunamadı.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(r => {
+                const badgeCls = STATUS_BADGE[r.status] || 'bg-slate-100 text-slate-800';
+                const style = CATEGORY_STYLE[r.category] || { color: '#64748B', icon: 'fa-exclamation' };
+                return `
+                    <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50 hover:bg-white hover:shadow-md transition flex flex-col justify-between gap-3">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span class="font-mono text-xs font-bold text-[#0F2942] bg-white px-2.5 py-1 rounded-lg border border-slate-200">${r.id}</span>
+                                <span class="text-xs px-2.5 py-1 rounded-full font-bold border ${badgeCls}">${r.status}</span>
+                            </div>
+                            <h4 class="font-bold text-sm text-[#0F2942] flex items-center gap-2 mb-1">
+                                <span class="w-6 h-6 rounded-full text-white flex items-center justify-center text-[11px]" style="background-color:${style.color};">
+                                    <i class="fa-solid ${style.icon}"></i>
+                                </span>
+                                ${r.category}
+                            </h4>
+                            <p class="text-xs text-slate-600 mb-1"><i class="fa-solid fa-location-dot text-teal-600 mr-1"></i> ${r.address}</p>
+                            <p class="text-xs text-slate-700">${r.desc}</p>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-200 pt-2.5">
+                            <span><i class="fa-solid fa-building-shield mr-1"></i> Birim: <b class="text-slate-700">${r.unit}</b></span>
+                            <span><i class="fa-regular fa-calendar mr-1"></i> ${r.date}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ===========================
+        // BELEDİYE YÖNETİM PANELİ
+        // ===========================
+        function renderAdminPanel() {
+            const total = reports.length;
+            const pending = reports.filter(r => r.status === 'Alındı').length;
+            const inProg = reports.filter(r => r.status === 'İnceleniyor' || r.status === 'İlgili Birime İletildi').length;
+            const resolved = reports.filter(r => r.status === 'Çözüldü').length;
+
+            document.getElementById('statTotal').innerText = total;
+            document.getElementById('statPending').innerText = pending;
+            document.getElementById('statInProgress').innerText = inProg;
+            document.getElementById('statResolved').innerText = resolved;
+
+            const isDisabled = currentRole !== 'admin' ? 'disabled' : '';
+            const tbody = document.getElementById('adminTableBody');
+
+            tbody.innerHTML = reports.map(r => {
+                const badgeCls = STATUS_BADGE[r.status] || 'bg-slate-100 text-slate-800';
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-mono font-bold text-[#0F2942]">${r.id}</td>
+                        <td class="py-3 px-4">
+                            <p class="font-bold text-slate-800">${r.category}</p>
+                            <p class="text-slate-500 text-[11px]">${r.address}</p>
+                        </td>
+                        <td class="py-3 px-4 text-slate-600">${r.date}</td>
+                        <td class="py-3 px-4">
+                            <select ${isDisabled} onchange="updateReportUnit('${r.id}', this.value)" class="px-2 py-1 bg-white border border-slate-300 rounded-lg text-[11px] outline-none disabled:opacity-60">
+                                <option value="Atanmadı" ${r.unit === 'Atanmadı' ? 'selected' : ''}>Atanmadı</option>
+                                <option value="Fen İşleri Müdürlüğü" ${r.unit === 'Fen İşleri Müdürlüğü' ? 'selected' : ''}>Fen İşleri Müdürlüğü</option>
+                                <option value="Zabıta Müdürlüğü" ${r.unit === 'Zabıta Müdürlüğü' ? 'selected' : ''}>Zabıta Müdürlüğü</option>
+                                <option value="Park ve Bahçeler" ${r.unit === 'Park ve Bahçeler' ? 'selected' : ''}>Park ve Bahçeler</option>
+                                <option value="Metro İstanbul / Teknik Ekip" ${r.unit === 'Metro İstanbul / Teknik Ekip' ? 'selected' : ''}>Metro İstanbul / Teknik Ekip</option>
+                            </select>
+                        </td>
+                        <td class="py-3 px-4">
+                            <span class="px-2.5 py-1 rounded-full font-bold border text-[11px] ${badgeCls}">${r.status}</span>
+                        </td>
+                        <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                            <button ${isDisabled} onclick="updateReportStatus('${r.id}', 'İnceleniyor')" class="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded font-semibold disabled:opacity-40" title="İnceleniyor yap">İncele</button>
+                            <button ${isDisabled} onclick="updateReportStatus('${r.id}', 'İlgili Birime İletildi')" class="px-2 py-1 bg-purple-100 hover:bg-purple-200 text-purple-800 rounded font-semibold disabled:opacity-40" title="Birime İlet">İlet</button>
+                            <button ${isDisabled} onclick="updateReportStatus('${r.id}', 'Çözüldü')" class="px-2 py-1 bg-teal-100 hover:bg-teal-200 text-teal-800 rounded font-semibold disabled:opacity-40" title="Çözüldü yap">Çöz</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            updateCharts();
+        }
+
+        function updateReportUnit(id, unit) {
+            const item = reports.find(r => r.id === id);
+            if (!item) return;
+            item.unit = unit;
+            saveReports();
+            refreshAllViews();
+            showToast('Birim Atandı', `${id} → ${unit}`);
+        }
+
+        function updateReportStatus(id, status) {
+            const item = reports.find(r => r.id === id);
+            if (!item) return;
+            item.status = status;
+            saveReports();
+            refreshAllViews();
+            showToast('Durum Güncellendi', `${id} durumu "${status}" olarak değiştirildi.`);
+        }
+
+        function updateCharts() {
+            const ctxCat = document.getElementById('categoryChart');
+            const ctxStat = document.getElementById('statusChart');
+            if (!ctxCat || !ctxStat) return;
+
+            const cats = ['Rampa Eksikliği', 'Bozuk Kaldırım', 'Çalışmayan Asansör', 'Hatalı Park'];
+            const catData = cats.map(c => reports.filter(r => r.category === c).length);
+
+            if (categoryChart) categoryChart.destroy();
+            categoryChart = new Chart(ctxCat, {
+                type: 'bar',
+                data: {
+                    labels: cats,
+                    datasets: [{
+                        label: 'Bildirim Sayısı',
+                        data: catData,
+                        backgroundColor: ['#EF4444', '#F59E0B', '#9333EA', '#2563EB'],
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                }
+            });
+
+            const stats = ['Alındı', 'İnceleniyor', 'İlgili Birime İletildi', 'Çözüldü'];
+            const statData = stats.map(s => reports.filter(r => r.status === s).length);
+
+            if (statusChart) statusChart.destroy();
+            statusChart = new Chart(ctxStat, {
+                type: 'doughnut',
+                data: {
+                    labels: stats,
+                    datasets: [{
+                        data: statData,
+                        backgroundColor: ['#3B82F6', '#F59E0B', '#9333EA', '#14B8A6']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
